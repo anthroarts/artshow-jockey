@@ -2,7 +2,7 @@
 {% load static %}
 {% block title %}Bidder: {{ bidder.name }}{% endblock %}
 {% block extra_head %}
-<script type="text/javascript" src="{% static 'artshow/label_printer.js' %}"></script>
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/webzlp@2.0.4/dist/webzlp.js" integrity="sha384-ms2vzqePD0b99paTeI0o6Ziil/ZZLRIxgrZjtwQmB93uv21qE7Y2Psu3coW0BS7L" crossorigin="anonymous">
 {% endblock %}
 {% block breadcrumbs %}
     <ul class="breadcrumbs">
@@ -64,7 +64,9 @@
 
 {{ json_data|json_script:"json-data" }}
 
-<script>
+<script type="module">
+import { setUpLabelPrinter, printBidStickers } from "{% static 'artshow/label_printer.js' %}";
+
 document.getElementById('print_form').addEventListener('click', function () {
   document.getElementById('form_iframe').contentWindow.print();
   return false;
@@ -77,14 +79,12 @@ const stickerCount = document.getElementById('bid-sticker-count');
 const printButton = document.getElementById('print-bid-stickers');
 printButton.disabled = json.bidderId == null;
 printButton.addEventListener('click', async () => {
-  const data = `N
-A50,40,0,7,2,2,N,"${json.bidderId}"
-A160,46,0,5,1,1,N,"$"
-LO160,100,165,5
-P${stickerCount.value}
-`;
-
-  printLabels(data);
+  printButton.disabled = true;
+  try {
+    await printBidStickers(json.bidderId, Number(stickerCount.value));
+  } finally {
+    printButton.disabled = false;
+  }
 });
 </script>
 {% endblock %}
