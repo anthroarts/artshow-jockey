@@ -4,18 +4,14 @@ from django.http import HttpResponseRedirect
 from django.shortcuts import render, redirect
 from django.template.loader import render_to_string
 from django.urls import reverse
-from django.utils.timezone import now
 from django.views.decorators.http import require_POST
 from django import forms
 
 from .models import Bid, Bidder
-from .telegram import send_message as send_telegram_message
 from .utils import artshow_settings
 
-from datetime import datetime, timedelta, timezone
-import hashlib
-import hmac
 from random import randint
+import secrets
 
 LOGIN_URL = '/bid/login/'
 
@@ -77,18 +73,26 @@ def index(request):
     if bidder.person.email_confirmation_code:
         email_confirmation_form = ConfirmationForm()
 
-    response = render(request, "artshow/bid_index.html", {
+    telegram_link = None
+    if (artshow_settings.ARTSHOW_TELEGRAM_BOT_USERNAME
+            and bidder.person.telegram_chat_id is None):
+        if not bidder.person.telegram_confirmation_code:
+            bidder.person.telegram_confirmation_code = secrets.token_urlsafe(24)
+            bidder.person.save(update_fields=['telegram_confirmation_code'])
+        telegram_link = (
+            f'https://t.me/{artshow_settings.ARTSHOW_TELEGRAM_BOT_USERNAME}'
+            f'?start={bidder.person.telegram_confirmation_code}'
+        )
+
+    return render(request, "artshow/bid_index.html", {
         'bidder': bidder,
         'show_has_bids': show_has_bids,
         'pieces_won': pieces_won,
         'pieces_not_won': pieces_not_won,
         'pieces_in_voice_auction': pieces_in_voice_auction,
         'email_confirmation_form': email_confirmation_form,
+        'telegram_link': telegram_link,
     })
-    # The Telegram login widget opens a popup window and needs access to the
-    # opener property.
-    response['Cross-Origin-Opener-Policy'] = 'unsafe-none'
-    return response
 
 
 def login(request):
@@ -186,46 +190,4 @@ def confirm_email(request):
     return render(request, "artshow/bid_confirm_email.html", {
         'error': error,
         'form': form
-    })
-
-
-@login_required(login_url=LOGIN_URL)
-def telegram(request):
-    hash = request.GET.get('hash')
-    if not hash:
-        return render(request, 'artshow/bid_telegram.html', {
-            'error': 'Telegram response has missing hash.'
-        })
-
-    secret_key = hashlib.sha256(artshow_settings.ARTSHOW_TELEGRAM_BOT_TOKEN.encode('utf-8'))
-    data_check_string = '\n'.join(f'{k}={v}' for k, v in sorted(request.GET.items()) if k != 'hash')
-    digest = hmac.new(secret_key.digest(), data_check_string.encode("utf-8"), hashlib.sha256)
-    print(data_check_string)
-    print(digest.hexdigest())
-    print(hash)
-    if digest.hexdigest() != hash:
-        return render(request, 'artshow/bid_telegram.html', {
-            'error': 'Invalid response from Telegram.'
-        })
-
-    auth_date = datetime.fromtimestamp(int(request.GET.get('auth_date', 0)),
-                                       timezone.utc)
-    if auth_date < now() - timedelta(minutes=5):
-        return render(request, 'artshow/bid_telegram.html', {
-            'error': 'Authentication expired.'
-        })
-
-    person = request.user.person
-    person.telegram_chat_id = request.GET.get('id')
-    person.telegram_username = request.GET.get('username')
-    person.save()
-
-    send_telegram_message(
-        person.telegram_chat_id,
-        render_to_string('artshow/telegram_welcome_message.txt', {
-            'artshow_settings': artshow_settings,
-        }))
-
-    return render(request, 'artshow/bid_telegram.html', {
-        'person': person,
     })

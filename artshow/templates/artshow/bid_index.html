@@ -99,9 +99,13 @@
       </p>
       {% endif %}
 
-      {% if bidder.person.telegram_username %}
+      {% if bidder.person.telegram_chat_id %}
       <p>
+        {% if bidder.person.telegram_username %}
         Telegram notifications will be sent to <strong>@{{ bidder.person.telegram_username }}</strong>.
+        {% else %}
+        Telegram notifications are enabled.
+        {% endif %}
       </p>
       {% endif %}
 
@@ -111,18 +115,26 @@
       </p>
       {% endif %}
 
-      {% if artshow_settings.ARTSHOW_TELEGRAM_BOT_USERNAME %}
-      {% if not bidder.person.telegram_username %}
-      <p>
-        To receive Telegram notifications, click the button below:
-      </p>
-      <script async src="https://telegram.org/js/telegram-widget.js?22"
-              data-telegram-login="{{ artshow_settings.ARTSHOW_TELEGRAM_BOT_USERNAME }}"
-              data-size="medium"
-              data-auth-url="{{ artshow_settings.SITE_ROOT_URL }}{% url 'artshow-bid-telegram' %}"
-              data-request-access="write">
+      {% if telegram_link %}
+      <div id="telegram-setup">
+        <p>
+          To receive Telegram notifications, click this button to start a conversation with our bot:
+        </p>
+        <p>
+          <a id="telegram-enable-link" href="{{ telegram_link }}" class="btn btn-primary" target="_blank" rel="noopener noreferrer">Enable Telegram notifications</a>
+        </p>
+      </div>
+      <div id="telegram-pending" class="d-none">
+        <p>
+          After starting a conversation with our bot in Telegram, click <a href="{% url 'artshow-bid' %}">Refresh</a> to check your notification status.
+        </p>
+      </div>
+      <script>
+        document.getElementById('telegram-enable-link').addEventListener('click', function () {
+          document.getElementById('telegram-setup').classList.add('d-none');
+          document.getElementById('telegram-pending').classList.remove('d-none');
+        });
       </script>
-      {% endif %}
       {% endif %}
 
       {% if not email_confirmation_form and not bidder.person.email_confirmed %}

@@ -21,6 +21,7 @@ class Person (models.Model):
     reg_id = models.CharField(max_length=40, blank=True, verbose_name="Reg ID")
     telegram_username = models.CharField(max_length=100, blank=True)
     telegram_chat_id = models.BigIntegerField(null=True, blank=True, default=None)
+    telegram_confirmation_code = models.CharField(max_length=40, blank=True, db_index=True)
     preferred_name = models.CharField(max_length=100, blank=True)
     comment = models.CharField(max_length=100, blank=True)
 
