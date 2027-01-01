@@ -28,7 +28,7 @@ body {
 .bid-sheet {
   width: 100%;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-gap: 8px;
 }
 
@@ -48,8 +48,10 @@ body {
 
 .piece-id {
   align-self: center;
-  justify-self: center;
-  font-size: 48;
+  text-align: center;
+  font-size: 48px;
+  text-wrap: nowrap;
+  text-fit: shrink;
 }
 
 .field {
