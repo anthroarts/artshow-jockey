@@ -156,10 +156,11 @@ def send_email_code(request):
     person.save()
 
     text_content = render_to_string('artshow/bid_email_confirmation.txt', {
+        'artshow_settings': artshow_settings,
         'code': person.email_confirmation_code,
     })
     send_mail(
-        subject='Confirm your e-mail address',
+        subject=f'Your confirmation code is {person.email_confirmation_code}',
         message=text_content,
         from_email=artshow_settings.ARTSHOW_EMAIL_SENDER,
         recipient_list=[person.email],

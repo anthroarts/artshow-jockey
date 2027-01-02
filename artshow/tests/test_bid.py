@@ -1,4 +1,6 @@
+from django.conf import settings
 from django.contrib.auth.models import User
+from django.core import mail
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
@@ -305,3 +307,34 @@ class BidTests(TestCase):
         self.assertIsNone(response.context['telegram_link'])
         self.assertContains(response, 'Telegram notifications are enabled.')
         self.assertNotContains(response, 'https://t.me/')
+
+    def testSendEmailCode(self):
+        self.bidder_person.email = 'bidder@example.com'
+        self.bidder_person.save()
+        self.logIn()
+        self.register()
+
+        response = self.client.post(reverse('artshow-bid-send-email-code'))
+        self.assertRedirects(response, reverse('artshow-bid'))
+
+        self.bidder_person.refresh_from_db()
+        code = self.bidder_person.email_confirmation_code
+        self.assertEqual(len(code), 6)
+
+        self.assertEqual(len(mail.outbox), 1)
+        message = mail.outbox[0]
+        self.assertEqual(message.to, ['bidder@example.com'])
+        self.assertEqual(message.subject, f'Your confirmation code is {code}')
+        self.assertIn(code, message.body)
+        self.assertIn(f"{settings.SITE_ROOT_URL}{reverse('artshow-bid')}", message.body)
+
+    def testSendEmailCodeAlreadyConfirmed(self):
+        self.bidder_person.email = 'bidder@example.com'
+        self.bidder_person.email_confirmed = True
+        self.bidder_person.save()
+        self.logIn()
+        self.register()
+
+        response = self.client.post(reverse('artshow-bid-send-email-code'))
+        self.assertRedirects(response, reverse('artshow-bid'))
+        self.assertEqual(len(mail.outbox), 0)
