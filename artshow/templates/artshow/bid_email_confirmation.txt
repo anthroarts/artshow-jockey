@@ -1,1 +1,3 @@
-Your e-mail confirmation code is: {{ code }}
+{% autoescape off %}Your e-mail confirmation code is: {{ code }}
+
+Enter this code at {{ artshow_settings.SITE_ROOT_URL }}{% url 'artshow-bid' %} to confirm your e-mail address.{% endautoescape %}
