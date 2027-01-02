@@ -1,5 +1,5 @@
 from django.contrib.auth.models import User
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
 from ..models import Artist, Bid, Bidder, BidderId, Piece
@@ -235,3 +235,73 @@ class BidTests(TestCase):
         self.logIn()
         response = self.client.get(reverse('artshow-bid-register'))
         self.assertEqual(response.status_code, 200)
+
+    @override_settings(ARTSHOW_TELEGRAM_BOT_USERNAME='ArtShowTestBot')
+    def testTelegramLinkGeneratedAndReused(self):
+        self.logIn()
+        self.register()
+
+        response = self.client.get(reverse('artshow-bid'))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotEqual(response.get('Cross-Origin-Opener-Policy'), 'unsafe-none')
+
+        self.bidder_person.refresh_from_db()
+        code = self.bidder_person.telegram_confirmation_code
+        self.assertRegex(code, r'^[A-Za-z0-9_-]{1,40}$')
+
+        expected_link = f'https://t.me/ArtShowTestBot?start={code}'
+        self.assertEqual(response.context['telegram_link'], expected_link)
+        self.assertContains(response, expected_link)
+        self.assertContains(response, 'id="telegram-pending"')
+        self.assertContains(response, f'<a href="{reverse("artshow-bid")}">Refresh</a>')
+
+        # Visiting the page again reuses the existing nonce until confirmed.
+        response2 = self.client.get(reverse('artshow-bid'))
+        self.assertEqual(response2.status_code, 200)
+        self.bidder_person.refresh_from_db()
+        self.assertEqual(self.bidder_person.telegram_confirmation_code, code)
+        self.assertEqual(response2.context['telegram_link'], expected_link)
+
+    @override_settings(ARTSHOW_TELEGRAM_BOT_USERNAME=None)
+    def testTelegramLinkNotGeneratedWithoutBotUsername(self):
+        self.logIn()
+        self.register()
+
+        response = self.client.get(reverse('artshow-bid'))
+        self.assertEqual(response.status_code, 200)
+        self.bidder_person.refresh_from_db()
+        self.assertEqual(self.bidder_person.telegram_confirmation_code, '')
+        self.assertIsNone(response.context['telegram_link'])
+        self.assertNotContains(response, 'https://t.me/')
+
+    @override_settings(ARTSHOW_TELEGRAM_BOT_USERNAME='ArtShowTestBot')
+    def testTelegramAlreadyLinkedWithUsername(self):
+        self.bidder_person.telegram_chat_id = 123456789
+        self.bidder_person.telegram_username = 'testbidder'
+        self.bidder_person.save()
+        self.logIn()
+        self.register()
+
+        response = self.client.get(reverse('artshow-bid'))
+        self.assertEqual(response.status_code, 200)
+        self.bidder_person.refresh_from_db()
+        self.assertEqual(self.bidder_person.telegram_confirmation_code, '')
+        self.assertIsNone(response.context['telegram_link'])
+        self.assertContains(response, '@testbidder')
+        self.assertNotContains(response, 'https://t.me/')
+
+    @override_settings(ARTSHOW_TELEGRAM_BOT_USERNAME='ArtShowTestBot')
+    def testTelegramAlreadyLinkedWithoutUsername(self):
+        self.bidder_person.telegram_chat_id = 123456789
+        self.bidder_person.telegram_username = ''
+        self.bidder_person.save()
+        self.logIn()
+        self.register()
+
+        response = self.client.get(reverse('artshow-bid'))
+        self.assertEqual(response.status_code, 200)
+        self.bidder_person.refresh_from_db()
+        self.assertEqual(self.bidder_person.telegram_confirmation_code, '')
+        self.assertIsNone(response.context['telegram_link'])
+        self.assertContains(response, 'Telegram notifications are enabled.')
+        self.assertNotContains(response, 'https://t.me/')
